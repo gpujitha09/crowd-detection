@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Crowd Density Detection</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet"/>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg-color: #06080d;
+  --bg-gradient: radial-gradient(circle at 10% 20%, #10192d 0%, #06080d 90%);
+  --surface: rgba(20, 24, 38, 0.45);
+  --surface-hover: rgba(30, 38, 56, 0.6);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+  --text: #f8fafc;
+  --sub: #94a3b8;
+  --low: #10b981;
+  --moderate: #f59e0b;
+  --high: #ef4444;
+  --danger: #b91c1c;
+  --accent: #3b82f6;
+  --accent-glow: 0 0 20px rgba(59, 130, 246, 0.6);
+  --font: 'Outfit', sans-serif;
+  --mono: 'JetBrains Mono', monospace;
+}
+
+body {
+  background: var(--bg-color);
+  background-image: var(--bg-gradient);
+  background-attachment: fixed;
+  font-family: var(--font);
+  color: var(--text);
+  height: 100vh;
+  display: grid;
+  grid-template-columns: 260px 1fr 320px;
+  grid-template-rows: 70px 1fr;
+  grid-template-areas:
+    "nav   nav   nav"
+    "side  main  panel";
+  overflow: hidden;
+}
+
+/* Glassmorphism classes */
+.glass {
+  background: var(--surface);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.glass-panel {
+  background: var(--surface);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--glass-border);
+}
+
+/* ── NAV ── */
+nav {
+  grid-area: nav;
+  display: flex;
+  align-items: center;
+  padding: 0 32px;
+  gap: 16px;
+  border-bottom: 1px solid var(--glass-border);
+  background: rgba(6, 8, 13, 0.7);
+  backdrop-filter: blur(20px);
+  z-index: 100;
+}
+
+.nav-dot {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  background: var(--low);
+  box-shadow: 0 0 10px var(--low), 0 0 20px var(--low);
+  animation: breathe 2s ease-in-out infinite;
+}
+@keyframes breathe {
+  0%,100% { transform: scale(1); opacity: 0.8; }
+  50%     { transform: scale(1.2); opacity: 1; }
+}
+
+.nav-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  color: var(--text);
+  text-transform: uppercase;
+  background: linear-gradient(90deg, #fff, #94a3b8);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.nav-badge {
+  margin-left: 8px;
+  background: rgba(59, 130, 246, 0.15);
+  border: 1px solid rgba(59, 130, 246, 0.3);
+  color: #60a5fa;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 20px;
+  letter-spacing: 1px;
+}
+
+.nav-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.nav-time {
+  font-family: var(--mono);
+  font-size: 0.95rem;
+  color: var(--sub);
+  letter-spacing: 1px;
+}
+
+/* ── SIDEBAR ── */
+aside.sidebar {
+  grid-area: side;
+  padding: 28px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+  overflow-y: auto;
+  border-right: 1px solid var(--glass-border);
+  background: rgba(10, 14, 23, 0.4);
+  backdrop-filter: blur(10px);
+}
+
+.s-section-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--sub);
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.s-section-label::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--glass-border), transparent);
+}
+
+.s-btn-group { display: flex; flex-direction: column; gap: 8px; }
+
+.s-btn {
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  padding: 12px 16px;
+  font-family: var(--font);
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--sub);
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  position: relative;
+  overflow: hidden;
+}
+.s-btn::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; width: 4px; height: 100%;
+  background: var(--accent);
+  transform: scaleY(0);
+  transition: transform 0.3s;
+  transform-origin: left;
+}
+
+.s-btn .icon { font-size: 1.2rem; filter: grayscale(1) opacity(0.7); transition: 0.3s; }
+.s-btn:hover { 
+  background: var(--surface-hover); 
+  color: var(--text); 
+  transform: translateY(-2px);
+  box-shadow: 0 6px 15px rgba(0,0,0,0.2);
+}
+.s-btn:hover .icon { filter: grayscale(0) opacity(1); }
+
+.s-btn.active { 
+  background: rgba(59, 130, 246, 0.15); 
+  color: var(--text); 
+  border-color: rgba(59, 130, 246, 0.4);
+  box-shadow: 0 0 20px rgba(59, 130, 246, 0.15);
+}
+.s-btn.active::before { transform: scaleY(1); }
+.s-btn.active .icon { filter: grayscale(0) opacity(1); text-shadow: 0 0 10px rgba(255,255,255,0.5); }
+
+.s-slider { display: flex; flex-direction: column; gap: 20px; }
+
+.slider-item { display: flex; flex-direction: column; gap: 8px; }
+.slider-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: var(--text);
+  font-weight: 500;
+  letter-spacing: 0.5px;
+}
+.slider-header span { 
+  font-family: var(--mono); 
+  color: var(--accent); 
+  font-size: 0.8rem; 
+  background: rgba(59, 130, 246, 0.15);
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(59, 130, 246, 0.3);
+}
+
+input[type=range] {
+  -webkit-appearance: none;
+  width: 100%;
+  height: 6px;
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  border-radius: 4px;
+  outline: none;
+  transition: 0.3s;
+}
+input[type=range]:hover { border-color: rgba(59, 130, 246, 0.4); background: rgba(255,255,255,0.05); }
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  cursor: pointer;
+  border: 3px solid var(--accent);
+  box-shadow: var(--accent-glow);
+  transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.3); }
+
+/* ── MAIN ── */
+main {
+  grid-area: main;
+  display: flex;
+  flex-direction: column;
+  padding: 24px;
+  gap: 20px;
+  overflow: hidden;
+  position: relative;
+}
+
+.video-card {
+  flex: 1;
+  border-radius: 20px;
+  overflow: hidden;
+  position: relative;
+  min-height: 0;
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 20px 40px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.05) inset;
+  background: #000;
+}
+
+.video-inner {
+  width: 100%; height: 100%;
+  position: relative;
+}
+
+/* Overlay top-left */
+.video-overlay {
+  position: absolute;
+  top: 24px; left: 24px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 10;
+}
+
+.ov-count {
+  background: rgba(10, 14, 23, 0.75);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 12px;
+  padding: 10px 20px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  transition: 0.3s;
+}
+.ov-num {
+  font-size: 2.2rem;
+  font-weight: 700;
+  font-family: var(--mono);
+  color: var(--low);
+  line-height: 1;
+  text-shadow: 0 0 15px currentColor;
+  transition: color 0.3s;
+}
+.ov-lbl { font-size: 0.8rem; color: var(--sub); text-transform: uppercase; letter-spacing: 1.5px; font-weight: 600; }
+
+.ov-level {
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  border-radius: 8px;
+  padding: 10px 18px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--low);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 0 20px rgba(16, 185, 129, 0.2);
+  transition: all 0.3s;
+}
+
+/* Bottom bar */
+.video-bottom {
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  background: linear-gradient(transparent, rgba(0,0,0,0.9));
+  padding: 40px 24px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 10;
+}
+.vb-info {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  color: rgba(255,255,255,0.6);
+  letter-spacing: 1px;
+  background: rgba(255,255,255,0.1);
+  backdrop-filter: blur(8px);
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.1);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+}
+
+/* Scan line */
+.scanline {
+  position: absolute; left:0; right:0; height:2px;
+  background: linear-gradient(90deg, transparent, rgba(59, 130, 246, 0.8), transparent);
+  box-shadow: 0 0 15px rgba(59,130,246,0.6);
+  animation: scan 3s linear infinite;
+  pointer-events: none;
+  z-index: 8;
+  opacity: 0.6;
+}
+@keyframes scan { from{top:-5%;} to{top:105%;} }
+
+/* ── BOTTOM CHART ROW ── */
+.chart-card {
+  height: 160px;
+  border-radius: 20px;
+  padding: 18px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.chart-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.chart-title-txt { font-size: 0.9rem; font-weight: 700; color: var(--text); letter-spacing: 1px; text-transform: uppercase;}
+.chart-legend { display: flex; align-items: center; gap: 8px; font-size: 0.8rem; color: var(--sub); font-family: var(--mono); }
+.chart-legend-dot { width:10px;height:10px;border-radius:50%;background:var(--accent); box-shadow: var(--accent-glow); }
+
+svg.linechart { width: 100%; flex: 1; overflow: visible; }
+
+/* ── RIGHT PANEL ── */
+aside.panel {
+  grid-area: panel;
+  padding: 28px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  overflow-y: auto;
+  border-left: 1px solid var(--glass-border);
+  background: rgba(10, 14, 23, 0.4);
+  backdrop-filter: blur(10px);
+}
+
+.p-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--text);
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.p-label::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--glass-border), transparent);
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.stat-card {
+  background: rgba(20, 24, 38, 0.4);
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  padding: 18px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: 0.3s;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+}
+.stat-card:hover { background: rgba(30, 38, 56, 0.5); transform: translateY(-3px); box-shadow: 0 8px 25px rgba(0,0,0,0.2); }
+.stat-card::before {
+  content: '';
+  position: absolute; top: 0; left: 0; width: 100%; height: 3px;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+  opacity: 0; transition: 0.3s;
+}
+.stat-card:hover::before { opacity: 1; }
+
+.stat-val {
+  font-size: 2rem;
+  font-weight: 700;
+  font-family: var(--mono);
+  line-height: 1;
+  text-shadow: 0 0 20px currentColor;
+}
+.stat-lbl { font-size: 0.7rem; color: var(--sub); font-weight: 600; text-transform: uppercase; letter-spacing: 1px; }
+
+.divider { height: 1px; background: linear-gradient(90deg, transparent, var(--glass-border), transparent); margin: 4px 0; border:none; }
+
+/* Level indicator */
+.level-row {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.lv-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lv-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 10px currentColor; }
+.lv-name { font-size: 0.85rem; color: var(--sub); width: 75px; font-weight: 500; }
+.lv-bar-bg { flex: 1; height: 8px; background: rgba(0,0,0,0.4); border-radius: 4px; overflow: hidden; border: 1px solid var(--glass-border); box-shadow: inset 0 2px 5px rgba(0,0,0,0.5); }
+.lv-bar-fill { height: 100%; border-radius: 4px; transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1); box-shadow: 0 0 12px currentColor; }
+.lv-pct { font-family: var(--mono); font-size: 0.8rem; color: var(--text); width: 35px; text-align: right; font-weight: 600; }
+
+/* Alert log */
+.alert-list { display: flex; flex-direction: column; gap: 12px; padding-right: 6px; }
+
+.alert-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 14px;
+  background: rgba(20, 24, 38, 0.6);
+  border: 1px solid var(--glass-border);
+  animation: slideIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) both;
+  border-left-width: 4px;
+  box-shadow: 0 6px 16px rgba(0,0,0,0.2);
+  backdrop-filter: blur(8px);
+}
+@keyframes slideIn { 
+  from { opacity: 0; transform: translateX(20px); } 
+  to { opacity: 1; transform: translateX(0); } 
+}
+
+.alert-icon { font-size: 1.2rem; margin-top: 2px; filter: drop-shadow(0 0 8px currentColor); }
+.alert-body { flex: 1; min-width: 0; }
+.alert-msg-txt { font-size: 0.9rem; font-weight: 600; color: var(--text); line-height: 1.4; letter-spacing: 0.5px; text-shadow: 0 0 10px rgba(255,255,255,0.2); }
+.alert-time-txt { font-size: 0.75rem; color: var(--sub); font-family: var(--mono); margin-top: 6px; letter-spacing: 0.5px; }
+
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 10px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.3); }
+
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-dot"></div>
+  <span class="nav-title">Crowd Density Detection</span>
+  <span class="nav-badge">YOLOv8</span>
+  <div class="nav-right">
+    <span class="nav-time" id="nav-clock">--:--:--</span>
+  </div>
+</nav>
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+
+  <div>
+    <div class="s-section-label">Source</div>
+    <div class="s-btn-group">
+      <button class="s-btn" onclick="pick(this, 'webcam')"><span class="icon">📷</span> Webcam</button>
+      <button class="s-btn active" onclick="pick(this, 'video')"><span class="icon">🎥</span> Upload Video</button>
+    </div>
+    <input type="file" id="video_upload" accept="video/*" style="display: none;" onchange="uploadVideo(event)">
+  </div>
+
+  <div>
+    <div class="s-section-label">View</div>
+    <div class="s-btn-group">
+      <button class="s-btn active" onclick="setView(this,'boxes')"><span class="icon">⬜</span> Bounding Boxes</button>
+      <button class="s-btn" onclick="setView(this,'heat')"><span class="icon">🌡️</span> Heatmap</button>
+      <button class="s-btn" onclick="setView(this,'zone')"><span class="icon">⊞</span> Zone Grid</button>
+      <button class="s-btn" onclick="setView(this,'all')"><span class="icon">✦</span> All Layers</button>
+    </div>
+  </div>
+
+  <div>
+    <div class="s-section-label">Settings</div>
+    <div class="s-slider">
+      <div class="slider-item">
+        <div class="slider-header">Confidence <span id="v-conf">0.25</span></div>
+        <input type="range" id="conf-slider" min="1" max="95" value="25" oninput="document.getElementById('v-conf').textContent=(+this.value/100).toFixed(2)">
+      </div>
+      <div class="slider-item">
+        <div class="slider-header">Danger threshold <span id="v-dng">50</span></div>
+        <input type="range" min="10" max="200" value="50" oninput="document.getElementById('v-dng').textContent=this.value">
+      </div>
+      <div class="slider-item">
+        <div class="slider-header">Frame skip <span id="v-skip">1</span></div>
+        <input type="range" min="1" max="5" value="1" oninput="document.getElementById('v-skip').textContent=this.value">
+      </div>
+    </div>
+  </div>
+
+</aside>
+
+<!-- MAIN -->
+<main>
+
+  <div class="video-card">
+    <div class="video-inner" id="vid">
+
+      <!-- Actual Video Stream from Backend -->
+      <img id="video_stream" src="" style="display:none;width:100%;height:100%;object-fit:cover;position:absolute;top:0;left:0;z-index:0;" />
+      
+      <div id="upload_placeholder" style="display:flex;background:rgba(10, 14, 23, 0.8);border:2px dashed rgba(255,255,255,0.1);border-radius:16px;height:100%;width:100%;align-items:center;justify-content:center;color:var(--sub);font-size:1.2rem;font-weight:600;letter-spacing:3px;position:absolute;top:0;left:0;z-index:1;backdrop-filter:blur(10px);">
+        UPLOAD A VIDEO TO BEGIN
+      </div>
+
+      <!-- Scan line -->
+      <div class="scanline"></div>
+
+      <!-- Top overlay -->
+      <div class="video-overlay">
+        <div class="ov-count" id="ov-count-box">
+          <span class="ov-num" id="ov-num">0</span>
+          <span class="ov-lbl">people</span>
+        </div>
+        <div class="ov-level" id="ov-level">LOW</div>
+      </div>
+
+      <!-- Bottom bar -->
+      <div class="video-bottom">
+        <span class="vb-info" id="vb-frame">Frame 0 · Conf ≥ 0.40</span>
+        <span class="vb-info">YOLOv8n · OpenCV</span>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Chart -->
+  <div class="chart-card glass">
+    <div class="chart-header">
+      <span class="chart-title-txt">People count · last 60 frames</span>
+      <div class="chart-legend"><div class="chart-legend-dot"></div> Live</div>
+    </div>
+    <svg class="linechart" id="lc" viewBox="0 0 560 58" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="lg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.3"/>
+          <stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <!-- threshold lines -->
+      <line x1="0" y1="12" x2="560" y2="12" stroke="var(--danger)" stroke-opacity="0.3" stroke-dasharray="4,6" stroke-width="1.5"/>
+      <line x1="0" y1="29" x2="560" y2="29" stroke="var(--high)" stroke-opacity="0.3" stroke-dasharray="4,6" stroke-width="1.5"/>
+      <path id="lc-fill" fill="url(#lg)"/>
+      <path id="lc-line" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="filter: drop-shadow(0 0 8px rgba(59,130,246,0.6));"/>
+      <circle id="lc-dot" r="4.5" fill="#fff" stroke="var(--accent)" stroke-width="2" style="filter: drop-shadow(0 0 8px rgba(59,130,246,0.8));"/>
+    </svg>
+  </div>
+
+</main>
+
+<!-- RIGHT PANEL -->
+<aside class="panel">
+
+  <div>
+    <div class="p-label">Metrics</div>
+    <div class="stat-grid">
+      <div class="stat-card">
+        <div class="stat-val" id="s-now" style="color:var(--high)">0</div>
+        <div class="stat-lbl">People now</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val" style="color:var(--high); font-size:1.6rem; margin-top:2px;" id="s-dens-icon">🟢</div>
+        <div class="stat-lbl" id="s-dens-lbl">LOW density</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val" id="s-peak" style="color:var(--accent)">0</div>
+        <div class="stat-lbl">Peak count</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val" id="s-avg" style="color:var(--accent)">0</div>
+        <div class="stat-lbl">Average</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div>
+    <div class="p-label">Density split</div>
+    <div class="level-row">
+      <div class="lv-item">
+        <div class="lv-dot" style="background:var(--low); color:var(--low)"></div>
+        <span class="lv-name">Low</span>
+        <div class="lv-bar-bg"><div class="lv-bar-fill" style="width:12%;background:var(--low); color:var(--low)"></div></div>
+        <span class="lv-pct">12%</span>
+      </div>
+      <div class="lv-item">
+        <div class="lv-dot" style="background:var(--moderate); color:var(--moderate)"></div>
+        <span class="lv-name">Moderate</span>
+        <div class="lv-bar-bg"><div class="lv-bar-fill" style="width:35%;background:var(--moderate); color:var(--moderate)"></div></div>
+        <span class="lv-pct">35%</span>
+      </div>
+      <div class="lv-item">
+        <div class="lv-dot" style="background:var(--high); color:var(--high)"></div>
+        <span class="lv-name">High</span>
+        <div class="lv-bar-bg"><div class="lv-bar-fill" style="width:58%;background:var(--high); color:var(--high)"></div></div>
+        <span class="lv-pct">58%</span>
+      </div>
+      <div class="lv-item">
+        <div class="lv-dot" style="background:var(--danger); color:var(--danger)"></div>
+        <span class="lv-name">Danger</span>
+        <div class="lv-bar-bg"><div class="lv-bar-fill" style="width:15%;background:var(--danger); color:var(--danger)"></div></div>
+        <span class="lv-pct">15%</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div style="flex:1;min-height:0;display:flex;flex-direction:column;">
+    <div class="p-label">Alerts</div>
+    <div class="alert-list" id="alert-list" style="overflow-y:auto;flex:1;">
+      <!-- Alerts populated via WebSocket -->
+    </div>
+  </div>
+
+</aside>
+
+<script>
+// ── Clock ────────────────────────────────────────────────
+function tick() {
+  document.getElementById('nav-clock').textContent =
+    new Date().toLocaleTimeString('en-GB');
+}
+tick(); setInterval(tick, 1000);
+
+// ── Chart ────────────────────────────────────────────────
+let data = [];
+const W=560, H=58, maxV=60, pad={l:2,r:2,t:4,b:4};
+const w=W-pad.l-pad.r, h=H-pad.t-pad.b;
+
+function buildChart(historyData) {
+  if (!historyData || historyData.length === 0) return;
+  const n = historyData.length;
+  // Pad if < 60 items
+  const displayData = historyData.length < 60 ? [...Array(60 - historyData.length).fill(0), ...historyData] : historyData.slice(-60);
+  
+  const pts = displayData.map((v,i) => [
+    pad.l + (i/Math.max(1, displayData.length-1))*w,
+    pad.t + h - ((v/maxV)*h)
+  ]);
+  const line = 'M ' + pts.map(p=>p.join(',')).join(' L ');
+  const fill = `M ${pts[0][0]},${H-pad.b} L ` + pts.map(p=>p.join(',')).join(' L ') + ` L ${pts[pts.length-1][0]},${H-pad.b} Z`;
+  document.getElementById('lc-line').setAttribute('d', line);
+  document.getElementById('lc-fill').setAttribute('d', fill);
+  const last = pts[pts.length-1];
+  document.getElementById('lc-dot').setAttribute('cx', last[0]);
+  document.getElementById('lc-dot').setAttribute('cy', last[1]);
+}
+
+const levels = [
+  {max:10, label:'LOW',      color:'var(--low)',      icon:'🟢'},
+  {max:30, label:'MODERATE', color:'var(--moderate)', icon:'🟡'},
+  {max:50, label:'HIGH',     color:'var(--high)',     icon:'🟠'},
+  {max:999,label:'DANGER',   color:'var(--danger)',   icon:'🔴'},
+];
+function lv(c) { return levels.find(l=>c<=l.max); }
+
+// ── WebSocket Connection ─────────────────────────────────
+const ws = new WebSocket(`ws://${window.location.host}/api/ws`);
+
+ws.onmessage = (event) => {
+    const metrics = JSON.parse(event.data);
+    const count = metrics.count;
+    const l = lv(count);
+    
+    // Fallback if backend hex colors are used
+    let uiColor = l.color; 
+    if (metrics.color && metrics.color.startsWith('#')) {
+        uiColor = metrics.color;
+    }
+
+    document.getElementById('ov-num').textContent  = count;
+    document.getElementById('ov-num').style.color  = uiColor;
+    
+    document.getElementById('ov-level').textContent = l.label;
+    document.getElementById('ov-level').style.color = uiColor;
+    document.getElementById('ov-level').style.borderColor = `color-mix(in srgb, ${uiColor} 40%, transparent)`;
+    document.getElementById('ov-level').style.background = `color-mix(in srgb, ${uiColor} 15%, transparent)`;
+    document.getElementById('ov-level').style.boxShadow = `0 0 20px color-mix(in srgb, ${uiColor} 20%, transparent)`;
+
+    document.getElementById('s-now').textContent   = count;
+    document.getElementById('s-now').style.color   = uiColor;
+    
+    document.getElementById('s-dens-icon').textContent = l.icon;
+    document.getElementById('s-dens-lbl').textContent = l.label + " density";
+
+    document.getElementById('s-peak').textContent  = metrics.peak;
+    document.getElementById('s-avg').textContent   = metrics.avg;
+    document.getElementById('vb-frame').textContent = `Frame ${metrics.frame} · Conf ≥ ${document.getElementById('v-conf').textContent}`;
+    
+    buildChart(metrics.history);
+
+    // Render logs without blinking
+    const list = document.getElementById('alert-list');
+    const newLogsStr = JSON.stringify(metrics.logs);
+    if (window.lastLogsStr !== newLogsStr) {
+        window.lastLogsStr = newLogsStr;
+        list.innerHTML = "";
+        metrics.logs.forEach(a => {
+            const div = document.createElement("div");
+            div.className = "alert-row";
+            div.style.borderLeftColor = a.color;
+            div.innerHTML = `
+                <span class="alert-icon" style="color:${a.color}">${a.icon}</span>
+                <div class="alert-body">
+                  <div class="alert-msg-txt" style="color:${a.color}">${a.level} — ${a.message}</div>
+                  <div class="alert-time-txt">${a.timestamp}</div>
+                </div>`;
+            list.appendChild(div);
+        });
+    }
+};
+
+// ── Controls ────────────────────────────────────────────
+function setView(btn, modeMap) {
+  document.querySelectorAll('.s-btn').forEach(b => { 
+      if(['boxes','heat','zone','all'].some(v=>b.textContent.toLowerCase().includes(v.slice(0,3)))) b.classList.remove('active'); 
+  });
+  btn.classList.add('active');
+  let viewName = "Detection Boxes";
+  if(modeMap === 'heat') viewName = "Heatmap Overlay";
+  if(modeMap === 'zone') viewName = "Zone Grid";
+  if(modeMap === 'all') viewName = "All Layers";
+  
+  if(ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({action: "set_view_mode", mode: viewName}));
+  }
+}
+
+function pick(btn, type) {
+  document.querySelectorAll('.s-btn').forEach(b => { 
+      if(b.textContent.includes('Webcam')||b.textContent.includes('Video')) b.classList.remove('active'); 
+  });
+  btn.classList.add('active');
+  
+  if (type === 'video') {
+      if(ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({action: "set_source", type: "none"}));
+      }
+      document.getElementById('video_stream').style.display = 'none';
+      document.getElementById('upload_placeholder').style.display = 'flex';
+      document.getElementById('video_upload').click();
+  } else {
+      document.getElementById('video_stream').style.display = 'block';
+      document.getElementById('upload_placeholder').style.display = 'none';
+      if(ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({action: "set_source", type: "webcam"}));
+      }
+      setTimeout(() => {
+          document.getElementById('video_stream').src = "/api/video_feed?" + new Date().getTime();
+      }, 500);
+  }
+}
+
+async function uploadVideo(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    
+    event.target.value = ''; // reset selection
+    
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    try {
+        const response = await fetch('/api/upload_video', {
+            method: 'POST',
+            body: formData
+        });
+        const result = await response.json();
+        if (result.success) {
+            document.getElementById('upload_placeholder').style.display = 'none';
+            document.getElementById('video_stream').style.display = 'block';
+            document.getElementById('video_stream').src = "/api/video_feed?" + new Date().getTime();
+        }
+    } catch (err) {
+        console.error("Error uploading video:", err);
+    }
+}
+
+// Bind Sliders to Websocket
+document.getElementById('conf-slider').addEventListener('input', function() {
+    if(ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({action: "set_conf_thresh", value: +this.value/100}));
+    }
+});
+document.querySelector('input[type=range][max="200"]').addEventListener('input', function() {
+    if(ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({action: "set_danger_thresh", value: this.value}));
+    }
+});
+document.querySelector('input[type=range][max="5"]').addEventListener('input', function() {
+    if(ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({action: "set_frame_skip", value: this.value}));
+    }
+});
+
+</script>
+</body>
+</html>

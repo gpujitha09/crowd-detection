@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Crowd Density Detection</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:       #f5f6f8;
+  --surface:  #ffffff;
+  --border:   #e8eaed;
+  --text:     #1a1d23;
+  --sub:      #8b909a;
+  --low:      #16a34a;
+  --moderate: #d97706;
+  --high:     #ea580c;
+  --danger:   #dc2626;
+  --blue:     #3b6ef8;
+  --font:     'DM Sans', sans-serif;
+  --mono:     'DM Mono', monospace;
+}
+
+body {
+  background: var(--bg);
+  font-family: var(--font);
+  color: var(--text);
+  height: 100vh;
+  display: grid;
+  grid-template-columns: 200px 1fr 260px;
+  grid-template-rows: 56px 1fr;
+  grid-template-areas:
+    "nav   nav   nav"
+    "side  main  panel";
+  overflow: hidden;
+}
+
+/* ── NAV ── */
+nav {
+  grid-area: nav;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  padding: 0 28px;
+  gap: 10px;
+}
+
+.nav-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--low);
+  box-shadow: 0 0 0 3px rgba(22,163,74,0.15);
+  animation: breathe 2s ease-in-out infinite;
+}
+@keyframes breathe {
+  0%,100% { box-shadow: 0 0 0 3px rgba(22,163,74,0.15); }
+  50%      { box-shadow: 0 0 0 6px rgba(22,163,74,0.08); }
+}
+
+.nav-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  color: var(--text);
+}
+
+.nav-badge {
+  margin-left: 6px;
+  background: #eef2ff;
+  color: var(--blue);
+  font-size: 0.68rem;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 20px;
+}
+
+.nav-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.nav-time {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--sub);
+  letter-spacing: 0.5px;
+}
+
+/* ── SIDEBAR ── */
+aside.sidebar {
+  grid-area: side;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  padding: 24px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  overflow-y: auto;
+}
+
+.s-section-label {
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--sub);
+  margin-bottom: 8px;
+}
+
+.s-btn-group { display: flex; flex-direction: column; gap: 4px; }
+
+.s-btn {
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-family: var(--font);
+  font-size: 0.82rem;
+  font-weight: 400;
+  color: var(--sub);
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.s-btn .icon { font-size: 0.9rem; }
+.s-btn:hover  { background: var(--bg); color: var(--text); }
+.s-btn.active { background: #eef2ff; color: var(--blue); font-weight: 500; }
+
+.s-slider { display: flex; flex-direction: column; gap: 10px; }
+
+.slider-item { display: flex; flex-direction: column; gap: 5px; }
+.slider-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  color: var(--sub);
+}
+.slider-header span { font-family: var(--mono); color: var(--text); font-size: 0.72rem; }
+
+input[type=range] {
+  -webkit-appearance: none;
+  width: 100%;
+  height: 4px;
+  background: var(--border);
+  border-radius: 2px;
+  outline: none;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: var(--blue);
+  cursor: pointer;
+  border: 2px solid white;
+  box-shadow: 0 1px 4px rgba(59,110,248,0.3);
+}
+
+/* ── MAIN ── */
+main {
+  grid-area: main;
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  gap: 16px;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.video-card {
+  flex: 1;
+  background: #0f1117;
+  border-radius: 14px;
+  overflow: hidden;
+  position: relative;
+  min-height: 0;
+}
+
+.video-inner {
+  width: 100%; height: 100%;
+  position: relative;
+  background: radial-gradient(ellipse at 35% 55%, #1a2535 0%, #0a0f18 60%),
+              radial-gradient(ellipse at 70% 30%, #151e2d 0%, transparent 50%);
+}
+
+/* Heatmap blobs */
+.hblob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(35px);
+  animation: blobPulse 4s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+.hb1 { width:200px;height:200px;background:radial-gradient(circle,rgba(220,38,38,0.6),transparent);top:25%;left:20%;animation-delay:0s; }
+.hb2 { width:160px;height:160px;background:radial-gradient(circle,rgba(234,88,12,0.5),transparent);top:20%;left:50%;animation-delay:0.8s; }
+.hb3 { width:110px;height:110px;background:radial-gradient(circle,rgba(217,119,6,0.4),transparent);top:50%;left:68%;animation-delay:1.4s; }
+.hb4 { width:90px; height:90px; background:radial-gradient(circle,rgba(22,163,74,0.35),transparent);top:58%;left:12%;animation-delay:2s; }
+@keyframes blobPulse { from{opacity:0.6;transform:scale(0.92);} to{opacity:1;transform:scale(1.05);} }
+
+/* Bounding boxes */
+.bbox {
+  position: absolute;
+  border: 1.5px solid;
+  border-radius: 3px;
+}
+.bbox::after {
+  content: attr(data-c);
+  position: absolute;
+  top: -20px; left: -1px;
+  font-family: var(--mono);
+  font-size: 0.58rem;
+  background: rgba(0,0,0,0.65);
+  color: inherit;
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+.bd { border-color:#dc2626;color:#dc2626; }
+.bo { border-color:#ea580c;color:#ea580c; }
+.by { border-color:#d97706;color:#d97706; }
+.bg { border-color:#16a34a;color:#16a34a; }
+
+/* Overlay top-left */
+.video-overlay {
+  position: absolute;
+  top: 14px; left: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ov-count {
+  background: rgba(255,255,255,0.08);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 8px;
+  padding: 8px 14px;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.ov-num {
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-family: var(--mono);
+  color: #ea580c;
+  line-height: 1;
+}
+.ov-lbl { font-size: 0.7rem; color: rgba(255,255,255,0.45); }
+
+.ov-level {
+  background: rgba(234,88,12,0.15);
+  border: 1px solid rgba(234,88,12,0.3);
+  border-radius: 6px;
+  padding: 5px 11px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: #ea580c;
+  letter-spacing: 0.5px;
+}
+
+/* Bottom bar */
+.video-bottom {
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  background: linear-gradient(transparent, rgba(6,9,15,0.85));
+  padding: 20px 16px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.vb-info {
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  color: rgba(255,255,255,0.3);
+  letter-spacing: 0.5px;
+}
+
+/* Scan line */
+.scanline {
+  position: absolute; left:0; right:0; height:1px;
+  background: linear-gradient(90deg,transparent 0%,rgba(59,110,248,0.4) 50%,transparent 100%);
+  animation: scan 3.5s linear infinite;
+  pointer-events: none;
+}
+@keyframes scan { from{top:-2px;} to{top:100%;} }
+
+/* Zone grid */
+.zone-overlay {
+  position: absolute; inset: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-rows: 1fr 1fr 1fr;
+  pointer-events: none;
+  display: none;
+}
+.zc {
+  border: 1px solid rgba(255,255,255,0.07);
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--mono);
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+/* ── BOTTOM CHART ROW ── */
+.chart-card {
+  height: 110px;
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 12px 18px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--border);
+}
+
+.chart-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.chart-title-txt { font-size: 0.73rem; font-weight: 500; color: var(--sub); }
+.chart-legend { display: flex; align-items: center; gap: 5px; font-size: 0.65rem; color: var(--sub); }
+.chart-legend-dot { width:7px;height:7px;border-radius:50%;background:var(--blue); }
+
+svg.linechart { width: 100%; flex: 1; }
+
+/* ── RIGHT PANEL ── */
+aside.panel {
+  grid-area: panel;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  padding: 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  overflow-y: auto;
+}
+
+.p-label {
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--sub);
+  margin-bottom: 10px;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.stat-card {
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.stat-val {
+  font-size: 1.55rem;
+  font-weight: 600;
+  font-family: var(--mono);
+  line-height: 1;
+}
+.stat-lbl { font-size: 0.66rem; color: var(--sub); font-weight: 400; }
+
+.divider { height: 1px; background: var(--border); margin: 0 -18px; }
+
+/* Level indicator */
+.level-row {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.lv-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lv-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.lv-name { font-size: 0.75rem; color: var(--sub); width: 70px; }
+.lv-bar-bg { flex: 1; height: 5px; background: var(--border); border-radius: 3px; overflow: hidden; }
+.lv-bar-fill { height: 100%; border-radius: 3px; transition: width 0.8s ease; }
+.lv-pct { font-family: var(--mono); font-size: 0.65rem; color: var(--sub); width: 30px; text-align: right; }
+
+/* Alert log */
+.alert-list { display: flex; flex-direction: column; gap: 6px; }
+
+.alert-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 11px;
+  border-radius: 8px;
+  background: var(--bg);
+  animation: fadeUp 0.3s ease both;
+}
+@keyframes fadeUp { from{opacity:0;transform:translateY(5px);} to{opacity:1;transform:none;} }
+
+.alert-icon { font-size: 0.85rem; margin-top: 1px; }
+.alert-body { flex: 1; min-width: 0; }
+.alert-msg-txt { font-size: 0.75rem; font-weight: 500; color: var(--text); line-height: 1.4; }
+.alert-time-txt { font-size: 0.65rem; color: var(--sub); font-family: var(--mono); margin-top: 2px; }
+
+::-webkit-scrollbar { width: 3px; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-dot"></div>
+  <span class="nav-title">Crowd Density Detection</span>
+  <span class="nav-badge">YOLOv8</span>
+  <div class="nav-right">
+    <span class="nav-time" id="nav-clock">--:--:--</span>
+  </div>
+</nav>
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+
+  <div>
+    <div class="s-section-label">Source</div>
+    <div class="s-btn-group">
+      <button class="s-btn" onclick="pick(this)"><span class="icon">📷</span> Webcam</button>
+      <button class="s-btn active" onclick="pick(this)"><span class="icon">🎥</span> Upload Video</button>
+    </div>
+  </div>
+
+  <div>
+    <div class="s-section-label">View</div>
+    <div class="s-btn-group">
+      <button class="s-btn active" onclick="setView(this,'boxes')"><span class="icon">⬜</span> Bounding Boxes</button>
+      <button class="s-btn" onclick="setView(this,'heat')"><span class="icon">🌡️</span> Heatmap</button>
+      <button class="s-btn" onclick="setView(this,'zone')"><span class="icon">⊞</span> Zone Grid</button>
+      <button class="s-btn" onclick="setView(this,'all')"><span class="icon">✦</span> All Layers</button>
+    </div>
+  </div>
+
+  <div>
+    <div class="s-section-label">Settings</div>
+    <div class="s-slider">
+      <div class="slider-item">
+        <div class="slider-header">Confidence <span id="v-conf">0.40</span></div>
+        <input type="range" min="10" max="95" value="40" oninput="document.getElementById('v-conf').textContent=(+this.value/100).toFixed(2)">
+      </div>
+      <div class="slider-item">
+        <div class="slider-header">Danger threshold <span id="v-dng">50</span></div>
+        <input type="range" min="10" max="200" value="50" oninput="document.getElementById('v-dng').textContent=this.value">
+      </div>
+      <div class="slider-item">
+        <div class="slider-header">Frame skip <span id="v-skip">1</span></div>
+        <input type="range" min="1" max="5" value="1" oninput="document.getElementById('v-skip').textContent=this.value">
+      </div>
+    </div>
+  </div>
+
+</aside>
+
+<!-- MAIN -->
+<main>
+
+  <div class="video-card">
+    <div class="video-inner" id="vid">
+
+      <!-- Heatmap blobs (hidden by default) -->
+      <div class="hblob hb1" id="hb1" style="display:none"></div>
+      <div class="hblob hb2" id="hb2" style="display:none"></div>
+      <div class="hblob hb3" id="hb3" style="display:none"></div>
+      <div class="hblob hb4" id="hb4" style="display:none"></div>
+
+      <!-- Bounding boxes -->
+      <div id="bboxes">
+        <div class="bbox bd" data-c="97%" style="top:28%;left:22%;width:46px;height:98px"></div>
+        <div class="bbox bd" data-c="94%" style="top:32%;left:30%;width:43px;height:93px"></div>
+        <div class="bbox bo" data-c="89%" style="top:24%;left:48%;width:45px;height:96px"></div>
+        <div class="bbox bo" data-c="91%" style="top:30%;left:57%;width:42px;height:90px"></div>
+        <div class="bbox by" data-c="83%" style="top:34%;left:67%;width:40px;height:88px"></div>
+        <div class="bbox bg" data-c="76%" style="top:54%;left:13%;width:38px;height:84px"></div>
+        <div class="bbox bd" data-c="95%" style="top:27%;left:38%;width:44px;height:94px"></div>
+      </div>
+
+      <!-- Zone grid -->
+      <div class="zone-overlay" id="zones">
+        <div class="zc" style="color:rgba(220,38,38,0.7)">4</div>
+        <div class="zc" style="color:rgba(234,88,12,0.6)">2</div>
+        <div class="zc" style="color:rgba(217,119,6,0.5)">1</div>
+        <div class="zc" style="color:rgba(234,88,12,0.6)">2</div>
+        <div class="zc" style="color:rgba(217,119,6,0.5)">1</div>
+        <div class="zc" style="color:rgba(22,163,74,0.45)">0</div>
+        <div class="zc" style="color:rgba(22,163,74,0.45)">1</div>
+        <div class="zc" style="color:rgba(22,163,74,0.45)">0</div>
+        <div class="zc" style="color:rgba(22,163,74,0.45)">0</div>
+      </div>
+
+      <div class="scanline"></div>
+
+      <!-- Top overlay -->
+      <div class="video-overlay">
+        <div class="ov-count">
+          <span class="ov-num" id="ov-num">37</span>
+          <span class="ov-lbl">people</span>
+        </div>
+        <div class="ov-level" id="ov-level">HIGH</div>
+      </div>
+
+      <!-- Bottom bar -->
+      <div class="video-bottom">
+        <span class="vb-info" id="vb-frame">Frame 1847 · 28 FPS · Conf ≥ 0.40</span>
+        <span class="vb-info">YOLOv8n · OpenCV</span>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Chart -->
+  <div class="chart-card">
+    <div class="chart-header">
+      <span class="chart-title-txt">People count · last 60 frames</span>
+      <div class="chart-legend"><div class="chart-legend-dot"></div> Live</div>
+    </div>
+    <svg class="linechart" id="lc" viewBox="0 0 560 58" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="lg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#3b6ef8" stop-opacity="0.18"/>
+          <stop offset="100%" stop-color="#3b6ef8" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <!-- threshold lines -->
+      <line x1="0" y1="12" x2="560" y2="12" stroke="#dc2626" stroke-opacity="0.15" stroke-dasharray="3,5" stroke-width="1"/>
+      <line x1="0" y1="29" x2="560" y2="29" stroke="#ea580c" stroke-opacity="0.15" stroke-dasharray="3,5" stroke-width="1"/>
+      <path id="lc-fill" fill="url(#lg)"/>
+      <path id="lc-line" fill="none" stroke="#3b6ef8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle id="lc-dot" r="3.5" fill="#3b6ef8"/>
+    </svg>
+  </div>
+
+</main>
+
+<!-- RIGHT PANEL -->
+<aside class="panel">
+
+  <div>
+    <div class="p-label">Metrics</div>
+    <div class="stat-grid">
+      <div class="stat-card">
+        <div class="stat-val" id="s-now" style="color:var(--high)">37</div>
+        <div class="stat-lbl">People now</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val" style="color:var(--high)">🟠</div>
+        <div class="stat-lbl">HIGH density</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val" id="s-peak" style="color:var(--blue)">52</div>
+        <div class="stat-lbl">Peak count</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val" id="s-avg" style="color:var(--blue)">28</div>
+        <div class="stat-lbl">Average</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div>
+    <div class="p-label">Density split</div>
+    <div class="level-row">
+      <div class="lv-item">
+        <div class="lv-dot" style="background:var(--low)"></div>
+        <span class="lv-name">Low</span>
+        <div class="lv-bar-bg"><div class="lv-bar-fill" style="width:12%;background:var(--low)"></div></div>
+        <span class="lv-pct">12%</span>
+      </div>
+      <div class="lv-item">
+        <div class="lv-dot" style="background:var(--moderate)"></div>
+        <span class="lv-name">Moderate</span>
+        <div class="lv-bar-bg"><div class="lv-bar-fill" style="width:35%;background:var(--moderate)"></div></div>
+        <span class="lv-pct">35%</span>
+      </div>
+      <div class="lv-item">
+        <div class="lv-dot" style="background:var(--high)"></div>
+        <span class="lv-name">High</span>
+        <div class="lv-bar-bg"><div class="lv-bar-fill" style="width:58%;background:var(--high)"></div></div>
+        <span class="lv-pct">58%</span>
+      </div>
+      <div class="lv-item">
+        <div class="lv-dot" style="background:var(--danger)"></div>
+        <span class="lv-name">Danger</span>
+        <div class="lv-bar-bg"><div class="lv-bar-fill" style="width:15%;background:var(--danger)"></div></div>
+        <span class="lv-pct">15%</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div style="flex:1;min-height:0;display:flex;flex-direction:column;">
+    <div class="p-label">Alerts</div>
+    <div class="alert-list" id="alert-list" style="overflow-y:auto;flex:1;">
+      <div class="alert-row">
+        <span class="alert-icon">🟠</span>
+        <div class="alert-body">
+          <div class="alert-msg-txt">High density — 37 people detected</div>
+          <div class="alert-time-txt">14:32:11 · Consider crowd control</div>
+        </div>
+      </div>
+      <div class="alert-row">
+        <span class="alert-icon">🟡</span>
+        <div class="alert-body">
+          <div class="alert-msg-txt">Moderate — 24 people detected</div>
+          <div class="alert-time-txt">14:31:44 · Monitor the area</div>
+        </div>
+      </div>
+      <div class="alert-row">
+        <span class="alert-icon">🟢</span>
+        <div class="alert-body">
+          <div class="alert-msg-txt">Normal — 8 people detected</div>
+          <div class="alert-time-txt">14:30:58 · All clear</div>
+        </div>
+      </div>
+      <div class="alert-row">
+        <span class="alert-icon">🔴</span>
+        <div class="alert-body">
+          <div class="alert-msg-txt">Danger — 52 people detected</div>
+          <div class="alert-time-txt">14:29:03 · Immediate action required</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</aside>
+
+<script>
+// ── Clock ────────────────────────────────────────────────
+function tick() {
+  document.getElementById('nav-clock').textContent =
+    new Date().toLocaleTimeString('en-GB');
+}
+tick(); setInterval(tick, 1000);
+
+// ── Chart ────────────────────────────────────────────────
+const data = [5,8,6,10,13,16,20,23,20,25,29,26,33,38,36,41,45,49,52,50,46,43,39,35,31,28,24,20,18,15,13,17,21,25,29,33,37,41,39,36,31,28,25,22,19,17,15,19,23,27,31,35,37,36,33,29,26,23,20,37];
+const W=560, H=58, maxV=60, pad={l:2,r:2,t:4,b:4};
+const w=W-pad.l-pad.r, h=H-pad.t-pad.b;
+
+function buildChart() {
+  const n = data.length;
+  const pts = data.map((v,i) => [
+    pad.l + (i/(n-1))*w,
+    pad.t + h - ((v/maxV)*h)
+  ]);
+  const line = 'M ' + pts.map(p=>p.join(',')).join(' L ');
+  const fill = `M ${pts[0][0]},${H-pad.b} L ` + pts.map(p=>p.join(',')).join(' L ') + ` L ${pts[pts.length-1][0]},${H-pad.b} Z`;
+  document.getElementById('lc-line').setAttribute('d', line);
+  document.getElementById('lc-fill').setAttribute('d', fill);
+  const last = pts[pts.length-1];
+  document.getElementById('lc-dot').setAttribute('cx', last[0]);
+  document.getElementById('lc-dot').setAttribute('cy', last[1]);
+}
+buildChart();
+
+// ── Live count simulation ────────────────────────────────
+let count = 37, dir = 1, frame = 1847, runSum = 37*1, n = 1, peak = 52;
+
+const levels = [
+  {max:10, label:'LOW',      color:'var(--low)',      icon:'🟢'},
+  {max:30, label:'MODERATE', color:'var(--moderate)', icon:'🟡'},
+  {max:50, label:'HIGH',     color:'var(--high)',     icon:'🟠'},
+  {max:999,label:'DANGER',   color:'var(--danger)',   icon:'🔴'},
+];
+function lv(c) { return levels.find(l=>c<=l.max); }
+
+setInterval(() => {
+  count += dir * (Math.random()*3|0);
+  if (count > 54) dir = -1;
+  if (count < 3)  dir = 1;
+  count = Math.max(1, Math.min(55, count));
+  frame++;
+  runSum += count; n++;
+  peak = Math.max(peak, count);
+
+  const l = lv(count);
+  document.getElementById('ov-num').textContent  = count;
+  document.getElementById('ov-num').style.color  = l.color;
+  document.getElementById('ov-level').textContent = l.label;
+  document.getElementById('ov-level').style.color = l.color;
+  document.getElementById('ov-level').style.borderColor = l.color;
+  document.getElementById('ov-level').style.background = l.color.replace('var(--','rgba(').replace(')',',0.1)');
+  document.getElementById('s-now').textContent   = count;
+  document.getElementById('s-now').style.color   = l.color;
+  document.getElementById('s-peak').textContent  = peak;
+  document.getElementById('s-avg').textContent   = (runSum/n).toFixed(1);
+  document.getElementById('vb-frame').textContent = `Frame ${frame.toLocaleString()} · 28 FPS · Conf ≥ 0.40`;
+
+  data.shift(); data.push(count);
+  buildChart();
+}, 900);
+
+// ── View mode ────────────────────────────────────────────
+function setView(btn, mode) {
+  document.querySelectorAll('.s-btn').forEach(b => { if(['boxes','heat','zone','all'].some(v=>b.textContent.toLowerCase().includes(v.slice(0,3)))) b.classList.remove('active'); });
+  btn.classList.add('active');
+  const blobs  = document.querySelectorAll('.hblob');
+  const bboxes = document.getElementById('bboxes');
+  const zones  = document.getElementById('zones');
+  blobs.forEach(b => b.style.display = (mode==='heat'||mode==='all') ? 'block' : 'none');
+  bboxes.style.display = (mode==='boxes'||mode==='all') ? 'block' : 'none';
+  zones.style.display  = (mode==='zone'||mode==='all')  ? 'grid'  : 'none';
+}
+
+function pick(btn) {
+  document.querySelectorAll('.s-btn').forEach(b => { if(b.textContent.includes('Webcam')||b.textContent.includes('Video')) b.classList.remove('active'); });
+  btn.classList.add('active');
+}
+</script>
+</body>
+</html>
